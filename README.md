@@ -1,0 +1,101 @@
+# Mental-health risk from daily habits and sleep (CDC BRFSS 2025)
+
+Can everyday habits (sleep, exercise, smoking, alcohol, diet) and basic demographics flag adults at risk of **frequent mental distress**? This project goes from the raw CDC survey file to a first, honestly evaluated classifier, in five reproducible steps.
+
+*Machine Learning course project, Faculty of Information Technologies (FIT), Džemal Bijedić University of Mostar, 2026. The notebooks and the reports are in Bosnian; this README is in English.*
+
+## Results at a glance
+
+| | |
+|---|---|
+| Raw data | 356,158 survey respondents × 283 variables (CDC BRFSS 2025) |
+| Clean data | 260,563 complete records, 23 columns |
+| Target | `rizik_mz` = 1 if 14+ bad mental-health days in the last 30 (CDC "frequent mental distress"): 14.1% of people |
+| Split | 80/20, stratified, fixed seed: 208,450 train / 52,113 test (the test set is only used once, at the end) |
+| Model | Logistic regression, standardised inputs, balanced class weights, 17 inputs (40 columns after one-hot encoding) |
+
+Test-set results:
+
+| Metric | Value | Meaning |
+|---|---|---|
+| ROC-AUC | **0.797** | how well the model ranks at-risk people above others |
+| Recall | **0.698** | share of at-risk people the model finds |
+| Precision | **0.317** | share of flagged people who are really at risk |
+| F1 | 0.436 | balance of precision and recall |
+| Accuracy | 0.745 | (less informative: only 14% of people are positive) |
+
+The model favours **recall** on purpose (balanced class weights): for a screening tool, missing an at-risk person is worse than a false alarm. The price is low precision, roughly 2 false alarms for every correct flag.
+
+![Share of people at risk by average hours of sleep](reports/figures/risk_by_sleep_hours.png)
+
+*Share of people with frequent mental distress by average nightly sleep (training set). People sleeping 7–9 hours (shaded, the recommended range) have the lowest risk, about 10%; very short and very long sleep are both associated with much higher risk. Labels are in Bosnian.*
+
+![Largest logistic regression coefficients](reports/figures/logistic_regression_coefficients.png)
+
+*Largest standardised coefficients (red = higher risk, blue = lower risk). Self-rated general health and physically bad days dominate; older age and more sleep are associated with lower risk.*
+
+## Pipeline
+
+| Step | Notebook | What it does |
+|---|---|---|
+| 1 | [`01_data_cleaning`](notebooks/01_data_cleaning.ipynb) | Downloads the CDC file, selects and renames variables, turns codebook values into real values (88 = "none" → 0; 77/99 = "don't know"/"refused" → missing), fixes a SAS import artifact (178,539 zeros loaded as 5.4e-79), applies plausibility checks (e.g. sleep < 3 h or > 18 h), removes incomplete records, and makes the stratified 80/20 split |
+| 2 | [`02_eda`](notebooks/02_eda.ipynb) | Exploratory analysis of the raw survey: structure, missing-data patterns, distributions, outliers (IQR and z-score), Cramér's V, Spearman correlations, multilevel analysis by age group, proposed imputation and transformations |
+| 3 | [`03_problem_definition`](notebooks/03_problem_definition.ipynb) | Defines and compares three ML problems on the data: (A) binary classification of frequent mental distress, (B) BMI regression, (C) clustering of lifestyle profiles. Problem A is chosen |
+| 4 | [`04_feature_selection`](notebooks/04_feature_selection.ipynb) | Feature selection and engineering **on the training set only**: association with the target, redundancy, a data-leakage check, feature groups and scenarios, new features with fixed external thresholds |
+| 5 | [`05_logistic_regression`](notebooks/05_logistic_regression.ipynb) | Trains and evaluates logistic regression on the fixed split |
+
+### Decisions worth highlighting
+
+- **Target choice.** `MENTHLTH ≥ 14` (a current-state measure, also used by the CDC) instead of `ADDEPEV3` ("ever diagnosed with depression"), which describes lifetime history rather than current risk.
+- **Data leakage.** The depression-diagnosis variable is kept in the cleaned file only as a labelled example (`LEAK_dijagnoza_depresije`) and is never used as an input. Variables that directly describe mental health (`POORHLTH`, `DECIDE`) were excluded.
+- **No information from the test set.** All exploratory feature work uses the training set; engineered features use fixed published thresholds (7–9 h sleep, WHO BMI classes) instead of values learned from the data.
+- **Unknown income kept.** About 20% of respondents did not report income; it is kept as its own category instead of dropping those rows.
+- **Was dropping incomplete records biased?** Notebook 1 compares kept and dropped records (risk share, age, sex) before deciding.
+
+### Change after submission
+
+In the version handed in for the course, the final notebook merged the train and test files and split them again. That put records already examined during feature selection into the new test set. The notebook now uses the original split from step 1. The results barely moved (ROC-AUC 0.797 in both versions; precision 0.314 → 0.317), so the earlier evaluation was not inflated, but the method is now correct. The PDF report for step 5 in `reports/` is the submitted version and shows the earlier numbers.
+
+## Next steps
+
+- Gradient-boosted trees (LightGBM / XGBoost) and a comparison on PR-AUC, which suits a 14% positive class better than ROC-AUC.
+- Tune the decision threshold for a chosen recall target instead of using 0.5.
+- Probability calibration and a fairness check across sex and age groups.
+- A habits-only model, to measure how much daily habits add on top of demographics and self-rated health.
+- Use the survey weights (`_LLCPWT`) for population-level estimates.
+
+## Project structure
+
+```text
+mental-health-risk-ml/
+├── notebooks/              # the five steps above (Bosnian)
+├── src/brfss/              # shared code: paths, data download, codebook recoding, target and features
+├── tests/                  # pytest tests for src/brfss
+├── reports/                # course reports as PDF (Bosnian) and figures used here
+├── data/                   # raw and processed data (generated, not in git)
+├── outputs/                # figures and result JSON from each notebook (generated, not in git)
+├── pyproject.toml
+└── requirements.txt
+```
+
+## How to run
+
+```bash
+git clone https://github.com/AnurZ/mental-health-risk-ml.git
+cd mental-health-risk-ml
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pip install -e .                                     # makes src/brfss importable from the notebooks
+pytest                                               # quick tests, no data needed
+jupyter notebook notebooks/                          # then run 01 to 05 in order
+```
+
+Notebook 01 downloads the data (about 65 MB zipped, 800 MB unzipped) from the CDC into `data/raw/` on first run and writes the cleaned train/test files to `data/processed/`. Everything runs on a laptop with 8 GB of RAM; the full pipeline takes a few minutes.
+
+## Data
+
+[CDC Behavioral Risk Factor Surveillance System (BRFSS), 2025 annual data](https://www.cdc.gov/brfss/annual_data/annual_2025.html): a yearly US telephone survey of adults about health behaviours and conditions. The data is public and anonymised and is not stored in this repository.
+
+## Limitations and responsible use
+
+This is a course project on self-reported survey data, not a clinical tool. The target is self-reported bad mental-health days, not a diagnosis. BRFSS measures sleep **duration**, not sleep quality. The associations above are correlations, not causes. A screening model like this should never be used to make decisions about individuals without clinical oversight.

@@ -1,6 +1,6 @@
 # Mental-health risk from daily habits and sleep (CDC BRFSS 2025)
 
-Can everyday habits (sleep, exercise, smoking, alcohol, diet) and basic demographics flag adults at risk of **frequent mental distress**? This project goes from the raw CDC survey file to a first, honestly evaluated classifier, in five reproducible steps.
+Can everyday habits (sleep, exercise, smoking, alcohol, diet) and basic demographics flag adults at risk of **frequent mental distress**? This project goes from the raw CDC survey file to a first, honestly evaluated classifier, in six reproducible steps.
 
 *Machine Learning course project, Faculty of Information Technologies (FIT), Džemal Bijedić University of Mostar, 2026. The notebooks and the reports are in Bosnian; this README is in English.*
 
@@ -34,6 +34,24 @@ The model favours **recall** on purpose (balanced class weights): for a screenin
 
 *Largest standardised coefficients (red = higher risk, blue = lower risk). Self-rated general health and physically bad days dominate; older age and more sleep are associated with lower risk.*
 
+### Removing weakly correlated columns (step 6)
+
+The 15 one-hot columns whose correlation with `rizik_mz` is below 0.05 on the training set were removed. They include alcohol, binge drinking, fruit, vegetables and several income, employment and marital-status categories; the weakest was 0.0026. The same logistic regression was then retrained on the remaining 25 columns:
+
+| Metric | 40 columns | 25 columns |
+|---|---|---|
+| ROC-AUC | 0.797 | 0.795 |
+| Recall | 0.698 | 0.696 |
+| Precision | 0.317 | 0.315 |
+| F1 | 0.436 | 0.434 |
+| Accuracy | 0.745 | 0.744 |
+
+The scores barely change, so the removed columns were not helping: the model is simpler with no real loss. With 200,000+ training rows the model can already give weak columns near-zero weight, so dropping them does not raise the score; the gain is simplicity.
+
+![Correlation of each column with the target](reports/figures/feature_correlations.png)
+
+*Absolute correlation of each column with `rizik_mz` on the training set; grey columns (below the 0.05 line) were removed. Labels are in Bosnian.*
+
 ## Pipeline
 
 | Step | Notebook | What it does |
@@ -43,6 +61,7 @@ The model favours **recall** on purpose (balanced class weights): for a screenin
 | 3 | [`03_problem_definition`](notebooks/03_problem_definition.ipynb) | Defines and compares three ML problems on the data: (A) binary classification of frequent mental distress, (B) BMI regression, (C) clustering of lifestyle profiles. Problem A is chosen |
 | 4 | [`04_feature_selection`](notebooks/04_feature_selection.ipynb) | Feature selection and engineering **on the training set only**: association with the target, redundancy, a data-leakage check, feature groups and scenarios, new features with fixed external thresholds |
 | 5 | [`05_logistic_regression`](notebooks/05_logistic_regression.ipynb) | Trains and evaluates logistic regression on the fixed split |
+| 6 | [`06_feature_reduction`](notebooks/06_feature_reduction.ipynb) | Removes the columns whose correlation with the target is below 0.05 (measured on the training set only) and retrains the same logistic regression to compare |
 
 ### Decisions worth highlighting
 
@@ -68,7 +87,7 @@ In the version handed in for the course, the final notebook merged the train and
 
 ```text
 mental-health-risk-ml/
-├── notebooks/              # the five steps above (Bosnian)
+├── notebooks/              # the six steps above (Bosnian)
 ├── src/brfss/              # shared code: paths, data download, codebook recoding, target and features
 ├── tests/                  # pytest tests for src/brfss
 ├── reports/                # course reports as PDF (Bosnian) and figures used here
@@ -87,7 +106,7 @@ python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\a
 pip install -r requirements.txt
 pip install -e .                                     # makes src/brfss importable from the notebooks
 pytest                                               # quick tests, no data needed
-jupyter notebook notebooks/                          # then run 01 to 05 in order
+jupyter notebook notebooks/                          # then run 01 to 06 in order
 ```
 
 Notebook 01 downloads the data (about 65 MB zipped, 800 MB unzipped) from the CDC into `data/raw/` on first run and writes the cleaned train/test files to `data/processed/`. Everything runs on a laptop with 8 GB of RAM; the full pipeline takes a few minutes.

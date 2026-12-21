@@ -1,6 +1,6 @@
 # Mental-health risk from daily habits and sleep (CDC BRFSS 2025)
 
-Can everyday habits (sleep, exercise, smoking, alcohol, diet) and basic demographics flag adults at risk of **frequent mental distress**? This project goes from the raw CDC survey file to a first, honestly evaluated classifier, in six reproducible steps.
+Can everyday habits (sleep, exercise, smoking, alcohol, diet) and basic demographics flag adults at risk of **frequent mental distress**? This project goes from the raw CDC survey file to a first, honestly evaluated classifier, in seven reproducible steps.
 
 *Machine Learning course project, Faculty of Information Technologies (FIT), Džemal Bijedić University of Mostar, 2026. The notebooks and the reports are in Bosnian; this README is in English.*
 
@@ -52,6 +52,25 @@ The scores barely change, so the removed columns were not helping: the model is 
 
 *Absolute correlation of each column with `rizik_mz` on the training set; grey columns (below the 0.05 line) were removed. Labels are in Bosnian.*
 
+### Changing the train/test ratio (step 7)
+
+The same logistic regression on the same 25 columns was trained with four train/test ratios (stratified, same seed), and each ratio was repeated with 5 different seeds:
+
+| Ratio | Train | Test | ROC-AUC (seed 42) | ROC-AUC, mean of 5 seeds (min–max) | F1 (seed 42) |
+|---|---|---|---|---|---|
+| 60/40 | 156,337 | 104,226 | 0.794 | 0.795 (0.794–0.797) | 0.431 |
+| 70/30 | 182,394 | 78,169 | 0.793 | 0.796 (0.794–0.797) | 0.430 |
+| 80/20 | 208,450 | 52,113 | 0.795 | 0.796 (0.794–0.798) | 0.431 |
+| 90/10 | 234,506 | 26,057 | 0.797 | 0.797 (0.795–0.800) | 0.431 |
+
+The ratio makes practically no difference: the ranges overlap, and 156,337 training rows are already plenty for 25 coefficients. 90/10 scores marginally highest but also varies the most, because its test set has only 3,674 at-risk people. 80/20 is kept for further work.
+
+To change the ratio, this step has to split the full cleaned data again (80/20 included), so its numbers differ slightly from steps 5–6, and some records in the new test sets were in the training set used to choose the 25 columns in step 6. These scores are therefore only used to choose a ratio, not as a final evaluation of the model.
+
+![ROC-AUC for different train/test ratios](reports/figures/split_ratios_roc_auc.png)
+
+*Mean ROC-AUC over 5 random splits for each ratio; whiskers show the lowest and highest value. Labels are in Bosnian.*
+
 ## Pipeline
 
 | Step | Notebook | What it does |
@@ -62,6 +81,7 @@ The scores barely change, so the removed columns were not helping: the model is 
 | 4 | [`04_feature_selection`](notebooks/04_feature_selection.ipynb) | Feature selection and engineering **on the training set only**: association with the target, redundancy, a data-leakage check, feature groups and scenarios, new features with fixed external thresholds |
 | 5 | [`05_logistic_regression`](notebooks/05_logistic_regression.ipynb) | Trains and evaluates logistic regression on the fixed split |
 | 6 | [`06_feature_reduction`](notebooks/06_feature_reduction.ipynb) | Removes the columns whose correlation with the target is below 0.05 (measured on the training set only) and retrains the same logistic regression to compare |
+| 7 | [`07_split_ratios`](notebooks/07_split_ratios.ipynb) | Trains the same model on the same 25 columns with 60/40, 70/30, 80/20 and 90/10 train/test splits, and repeats each split with 5 seeds to see how much of the difference is chance |
 
 ### Decisions worth highlighting
 
@@ -87,7 +107,7 @@ In the version handed in for the course, the final notebook merged the train and
 
 ```text
 mental-health-risk-ml/
-├── notebooks/              # the six steps above (Bosnian)
+├── notebooks/              # the seven steps above (Bosnian)
 ├── src/brfss/              # shared code: paths, data download, codebook recoding, target and features
 ├── tests/                  # pytest tests for src/brfss
 ├── reports/                # course reports as PDF (Bosnian) and figures used here
@@ -106,7 +126,7 @@ python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\a
 pip install -r requirements.txt
 pip install -e .                                     # makes src/brfss importable from the notebooks
 pytest                                               # quick tests, no data needed
-jupyter notebook notebooks/                          # then run 01 to 06 in order
+jupyter notebook notebooks/                          # then run 01 to 07 in order
 ```
 
 Notebook 01 downloads the data (about 65 MB zipped, 800 MB unzipped) from the CDC into `data/raw/` on first run and writes the cleaned train/test files to `data/processed/`. Everything runs on a laptop with 8 GB of RAM; the full pipeline takes a few minutes.
